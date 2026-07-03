@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>WordFlow</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0a0a14;--bg2:#12121f;--bg3:#1a1a2e;
+  --border:#252540;--accent:#7c6af7;--accent2:#5dcaa5;
+  --text:#e8e8f4;--text2:#9090b8;--text3:#5a5a7a;
+  --red:#e24b4a;--amber:#ef9f27;--green:#1d9e75;--blue:#3b82f6;
+}
+html,body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;height:100%;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100vh;max-width:520px;margin:0 auto;padding:10px;gap:8px}
+
+/* HUD */
+.hud{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.hc{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:6px 8px;text-align:center}
+.hc-v{font-size:17px;font-weight:800;color:var(--accent)}
+.hc-l{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-top:1px}
+
+/* Stage banner */
+.stage-bar{background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:8px;padding:5px 14px;font-size:12px;font-weight:700;letter-spacing:.05em;text-align:center;color:#fff}
+
+/* Word display */
+.word-area{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;min-height:64px}
+.letter-box{width:44px;height:52px;border-radius:10px;border:2px solid var(--border);background:var(--bg2);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;transition:all .12s;position:relative}
+.letter-box.filled{border-color:var(--accent);background:rgba(124,106,247,.12);color:var(--text)}
+.letter-box.correct{border-color:var(--green);background:rgba(29,158,117,.18);color:var(--green);animation:flip .4s ease}
+.letter-box.wrong{border-color:var(--red);background:rgba(226,75,74,.12);color:var(--red)}
+.letter-box.partial{border-color:var(--amber);background:rgba(239,159,39,.12);color:var(--amber);animation:flip .4s ease}
+
+@keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.shake{animation:shake .35s ease}
+
+/* Hint / clue area */
+.clue-box{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:13px;color:var(--text2);min-height:36px;text-align:center;line-height:1.5}
+.clue-box strong{color:var(--accent2)}
+
+/* Keyboard */
+.keyboard{display:flex;flex-direction:column;gap:5px}
+.kb-row{display:flex;justify-content:center;gap:4px}
+.key{min-width:30px;height:46px;border-radius:8px;background:var(--bg3);border:1.5px solid var(--border);color:var(--text);font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .1s;padding:0 6px;user-select:none;flex:1;max-width:38px}
+.key:active{transform:scale(.92);filter:brightness(1.3)}
+.key.used-correct{background:rgba(29,158,117,.25);border-color:var(--green);color:var(--green)}
+.key.used-partial{background:rgba(239,159,39,.2);border-color:var(--amber);color:var(--amber)}
+.key.used-wrong{background:var(--bg);border-color:var(--border);color:var(--text3)}
+.key.wide{max-width:56px;font-size:11px}
+
+/* Guess history */
+.history{display:flex;flex-direction:column;gap:4px;overflow-y:auto;flex:1;min-height:0}
+.guess-row{display:flex;gap:4px;justify-content:center}
+.gh{width:34px;height:34px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;background:var(--bg2);border:1px solid var(--border);color:var(--text3)}
+.gh.correct{background:rgba(29,158,117,.25);border-color:var(--green);color:var(--green)}
+.gh.partial{background:rgba(239,159,39,.2);border-color:var(--amber);color:var(--amber)}
+.gh.wrong{background:var(--bg);border-color:var(--border);color:var(--text3)}
+
+/* Overlay */
+.overlay{position:fixed;inset:0;background:rgba(5,5,15,.9);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
+.ov-card{background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:26px 22px;text-align:center;max-width:340px;width:100%;display:flex;flex-direction:column;gap:14px}
+.ov-card h2{font-size:26px;font-weight:800}
+.ov-card p{color:var(--text2);font-size:13px;line-height:1.6}
+.btn{background:var(--accent);color:#fff;border:none;border-radius:12px;padding:12px 24px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .15s;width:100%}
+.btn:active{transform:scale(.97)}
+.btn-ghost{background:var(--bg3);color:var(--text2);margin-top:4px}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--bg3);border-radius:10px;padding:10px 8px}
+.stat-v{font-size:22px;font-weight:800;color:var(--accent)}
+.stat-l{font-size:10px;color:var(--text3);margin-top:2px}
+
+/* Progress */
+.progress-bar{height:4px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:2px}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px;transition:width .5s ease}
+
+/* Mode select */
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mode-btn{background:var(--bg3);border:1.5px solid var(--border);border-radius:12px;padding:14px 10px;cursor:pointer;transition:all .15s;text-align:center}
+.mode-btn:hover{border-color:var(--accent);background:rgba(124,106,247,.08)}
+.mode-btn h3{font-size:14px;font-weight:700;margin-bottom:4px}
+.mode-btn p{font-size:11px;color:var(--text3)}
+.mode-emoji{font-size:26px;margin-bottom:6px}
+
+/* Confetti */
+.confetti{position:fixed;top:-20px;pointer-events:none;animation:fall linear forwards;border-radius:3px;z-index:200}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:0}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hud">
+    <div class="hc"><div class="hc-v" id="h-stage">1</div><div class="hc-l">Stage</div></div>
+    <div class="hc"><div class="hc-v" id="h-score">0</div><div class="hc-l">Score</div></div>
+    <div class="hc"><div class="hc-v" id="h-streak">0</div><div class="hc-l">Streak 🔥</div></div>
+    <div class="hc"><div class="hc-v" id="h-attempts">0</div><div class="hc-l">Left</div></div>
+  </div>
+  <div class="stage-bar" id="stage-bar">Stage 1 — Beginner</div>
+  <div class="progress-bar"><div class="progress-fill" id="progress" style="width:0%"></div></div>
+  <div class="clue-box" id="clue-box">Clue will appear here</div>
+  <div class="word-area" id="word-area"></div>
+  <div class="history" id="history"></div>
+  <div class="keyboard" id="keyboard"></div>
+</div>
+
+<!-- Mode select overlay -->
+<div class="overlay" id="mode-overlay">
+  <div class="ov-card">
+    <h2>🧩 WordFlow</h2>
+    <p>Guess the hidden word — letters turn 🟢 green (correct position), 🟡 yellow (wrong position), ⬛ grey (not in word).</p>
+    <div class="mode-grid">
+      <div class="mode-btn" onclick="startGame('easy')"><div class="mode-emoji">😊</div><h3>Easy</h3><p>4-letter words<br>6 attempts</p></div>
+      <div class="mode-btn" onclick="startGame('medium')"><div class="mode-emoji">🧠</div><h3>Medium</h3><p>5-letter words<br>5 attempts</p></div>
+      <div class="mode-btn" onclick="startGame('hard')"><div class="mode-emoji">🔥</div><h3>Hard</h3><p>6-letter words<br>4 attempts</p></div>
+      <div class="mode-btn" onclick="startGame('expert')"><div class="mode-emoji">💀</div><h3>Expert</h3><p>7-letter words<br>3 attempts</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- Result overlay -->
+<div class="overlay" id="result-overlay" style="display:none">
+  <div class="ov-card">
+    <h2 id="ov-title">🎉 Brilliant!</h2>
+    <p id="ov-msg"></p>
+    <div class="stat-row">
+      <div class="stat"><div class="stat-v" id="ov-score">0</div><div class="stat-l">Score</div></div>
+      <div class="stat"><div class="stat-v" id="ov-streak">0</div><div class="stat-l">Streak</div></div>
+      <div class="stat"><div class="stat-v" id="ov-attempts">0</div><div class="stat-l">Attempts</div></div>
+    </div>
+    <button class="btn" id="ov-next-btn" onclick="nextWord()">Next Word →</button>
+    <button class="btn btn-ghost" onclick="showModeSelect()">Change Mode</button>
+  </div>
+</div>
+
+<script>
+// ── WORD BANK ─────────────────────────────────────────────────────
+const WORDS = {
+  4: [
+    {w:'TASK',c:'Something you need to do or complete'},
+    {w:'WORK',c:'Activity done for a purpose or payment'},
+    {w:'GOAL',c:'An aim you are trying to achieve'},
+    {w:'TEAM',c:'A group of people working together'},
+    {w:'PLAN',c:'A detailed proposal for doing something'},
+    {w:'DEAL',c:'An agreement or arrangement'},
+    {w:'CODE',c:'Instructions written for a computer'},
+    {w:'DATA',c:'Facts and statistics collected together'},
+    {w:'FILE',c:'A collection of stored information'},
+    {w:'LEAD',c:'To guide or be in charge of'},
+    {w:'HIRE',c:'To employ someone for work'},
+    {w:'ROLE',c:'A position or function someone has'},
+    {w:'RISK',c:'A chance of something going wrong'},
+    {w:'COST',c:'The price paid for something'},
+    {w:'TIME',c:'The ongoing sequence of events'},
+    {w:'FLOW',c:'Movement in a continuous stream'},
+    {w:'MEET',c:'To come together with others'},
+    {w:'NOTE',c:'A short written record or message'},
+    {w:'SIGN',c:'A mark or indication of something'},
+    {w:'LINK',c:'A connection between two things'},
+    {w:'BLOG',c:'A website with regular written entries'},
+    {w:'CHAT',c:'Informal conversation or text exchange'},
+    {w:'CALL',c:'To communicate by phone or voice'},
+    {w:'MAIL',c:'Messages sent electronically or by post'},
+    {w:'LIST',c:'A series of items written down'},
+    {w:'SORT',c:'To arrange items in a specific order'},
+    {w:'SEND',c:'To transmit or deliver to someone'},
+    {w:'EDIT',c:'To revise or correct written content'},
+    {w:'SAVE',c:'To keep data or avoid spending'},
+    {w:'USER',c:'A person who uses a product or service'},
+  ],
+  5: [
+    {w:'STAFF',c:'Employees of an organisation'},
+    {w:'PITCH',c:'A presentation to win business'},
+    {w:'SCOPE',c:'The range of a project or study'},
+    {w:'AGILE',c:'A flexible project management method'},
+    {w:'BRIEF',c:'A short summary of instructions'},
+    {w:'DRAFT',c:'A preliminary version of a document'},
+    {w:'EMAIL',c:'Electronic messages sent digitally'},
+    {w:'FOCUS',c:'To concentrate on one thing'},
+    {w:'GRANT',c:'Money given for a specific purpose'},
+    {w:'INDEX',c:'An alphabetical list or indicator'},
+    {w:'INPUT',c:'Data or effort put into a process'},
+    {w:'ISSUE',c:'A problem or topic under discussion'},
+    {w:'LABEL',c:'A tag identifying something'},
+    {w:'LOGIC',c:'Reasoning based on facts'},
+    {w:'MEDIA',c:'Channels for mass communication'},
+    {w:'MODEL',c:'A representation of a system or plan'},
+    {w:'ORDER',c:'An instruction or arranged sequence'},
+    {w:'PANEL',c:'A group of experts or display screen'},
+    {w:'PHASE',c:'A distinct stage in a process'},
+    {w:'PILOT',c:'A test run of a new programme'},
+    {w:'POINT',c:'A single unit or specific position'},
+    {w:'PRICE',c:'The amount charged for something'},
+    {w:'PROOF',c:'Evidence that something is true'},
+    {w:'QUERY',c:'A question or request for information'},
+    {w:'QUEUE',c:'A line of items waiting in order'},
+    {w:'QUOTA',c:'A fixed share or target amount'},
+    {w:'RAISE',c:'To increase or lift something higher'},
+    {w:'RATIO',c:'A comparison of two related numbers'},
+    {w:'REACH',c:'To arrive at or contact someone'},
+    {w:'RELAY',c:'To pass information on to others'},
+    {w:'REPLY',c:'A response to a message or question'},
+    {w:'ROUTE',c:'A path taken to reach a destination'},
+    {w:'SHARE',c:'To divide or give a portion to others'},
+    {w:'SHIFT',c:'A change or scheduled work period'},
+    {w:'SKILL',c:'An ability learned through practice'},
+    {w:'SLIDE',c:'A page in a presentation'},
+    {w:'SPACE',c:'An area available for use'},
+    {w:'SPEND',c:'To use money or time on something'},
+    {w:'SPLIT',c:'To divide into separate parts'},
+    {w:'STAND',c:'To remain firm or represent something'},
+    {w:'START',c:'To begin an activity or process'},
+    {w:'STATS',c:'Numerical data and figures'},
+    {w:'STORE',c:'To keep data or goods somewhere'},
+    {w:'STYLE',c:'A distinctive manner or design'},
+    {w:'TABLE',c:'A structured display of data'},
+    {w:'TRACK',c:'To monitor or follow progress'},
+    {w:'TRADE',c:'Buying and selling of goods'},
+    {w:'TRAIN',c:'To teach skills to someone'},
+    {w:'TREND',c:'A general direction of change'},
+    {w:'TRIAL',c:'A test to evaluate something'},
+  ],
+  6: [
+    {w:'AGENDA',c:'A list of items to be discussed'},
+    {w:'BUDGET',c:'A financial plan for income and expenses'},
+    {w:'CLIENT',c:'A person who pays for services'},
+    {w:'COLUMN',c:'A vertical section of a table or page'},
+    {w:'COMMIT',c:'To pledge or dedicate to a course'},
+    {w:'DEPLOY',c:'To put into operation or service'},
+    {w:'DESIGN',c:'To plan and create something'},
+    {w:'DETAIL',c:'A small individual part of something'},
+    {w:'EFFORT',c:'The energy needed to do something'},
+    {w:'FOLDER',c:'A container for organising documents'},
+    {w:'FORMAT',c:'The way information is arranged'},
+    {w:'GROWTH',c:'An increase in size or success'},
+    {w:'IMPORT',c:'To bring data or goods in from outside'},
+    {w:'LAUNCH',c:'To start or release something new'},
+    {w:'LAYOUT',c:'The arrangement of elements in a design'},
+    {w:'MANAGE',c:'To be in charge of and direct'},
+    {w:'MARKET',c:'The trade in a particular product'},
+    {w:'MERGER',c:'The combining of two companies'},
+    {w:'METHOD',c:'A way of doing something'},
+    {w:'METRIC',c:'A measure used to track performance'},
+    {w:'MODULE',c:'A self-contained unit of a system'},
+    {w:'OUTPUT',c:'The result produced by a system'},
+    {w:'PERMIT',c:'To allow or give permission'},
+    {w:'PORTAL',c:'A website acting as an entry point'},
+    {w:'PROFIT',c:'A financial gain after expenses'},
+    {w:'PROMPT',c:'A cue or on-time action'},
+    {w:'RECORD',c:'Information stored for future use'},
+    {w:'REMOTE',c:'Working from a distant location'},
+    {w:'REPORT',c:'A formal account of information'},
+    {w:'REVIEW',c:'An assessment or evaluation'},
+    {w:'SALARY',c:'Regular payment for employment'},
+    {w:'SAMPLE',c:'A small part representing the whole'},
+    {w:'SEARCH',c:'To look for information or items'},
+    {w:'SERVER',c:'A computer that provides data to others'},
+    {w:'SIGNAL',c:'An indication or transmitted message'},
+    {w:'SOURCE',c:'The origin of something'},
+    {w:'STATUS',c:'The current state of something'},
+    {w:'SUBMIT',c:'To present for review or approval'},
+    {w:'SURVEY',c:'A study gathering data from people'},
+    {w:'SYSTEM',c:'A set of connected components'},
+    {w:'TARGET',c:'A goal or aim to be achieved'},
+    {w:'TENDER',c:'A formal bid for work or contract'},
+    {w:'TICKET',c:'A record of a task or issue'},
+    {w:'UPDATE',c:'To make current or add new info'},
+    {w:'UPLOAD',c:'To transfer data to a server'},
+    {w:'VENDOR',c:'A company that sells products'},
+    {w:'VERIFY',c:'To confirm something is true'},
+    {w:'WIDGET',c:'A small component in an interface'},
+    {w:'WINDOW',c:'A view or interface frame'},
+    {w:'WIZARD',c:'A guide through a complex process'},
+  ],
+  7: [
+    {w:'ACHIEVE',c:'To successfully reach a goal'},
+    {w:'ANALYSE',c:'To examine in detail'},
+    {w:'BACKEND',c:'The server-side of an application'},
+    {w:'BALANCE',c:'An equal distribution of weight or funds'},
+    {w:'BILLING',c:'The process of issuing invoices'},
+    {w:'BOOKING',c:'A reservation for a service'},
+    {w:'CAPTION',c:'A title or brief description'},
+    {w:'CHANNEL',c:'A route for communication or sales'},
+    {w:'CLUSTER',c:'A group of similar items together'},
+    {w:'COLLECT',c:'To gather items or data together'},
+    {w:'COMMENT',c:'A remark or note on something'},
+    {w:'COMPACT',c:'Efficiently using minimal space'},
+    {w:'COMPARE',c:'To assess the similarities and differences'},
+    {w:'COMPILE',c:'To collect and put data together'},
+    {w:'CONFIRM',c:'To establish the truth of something'},
+    {w:'CONNECT',c:'To link two things together'},
+    {w:'CONTACT',c:'Communication with another person'},
+    {w:'CONTENT',c:'Information or material published'},
+    {w:'CONTEXT',c:'The circumstances surrounding something'},
+    {w:'CONTROL',c:'To have power over something'},
+    {w:'CONVERT',c:'To change from one form to another'},
+    {w:'COUNTER',c:'A device for counting or opposing'},
+    {w:'CULTURE',c:'The values and practices of a group'},
+    {w:'CURRENT',c:'Belonging to the present time'},
+    {w:'DEFAULT',c:'The preset option in a system'},
+    {w:'DELIVER',c:'To bring or supply something'},
+    {w:'DISPLAY',c:'To show or present information'},
+    {w:'DYNAMIC',c:'Constantly changing and energetic'},
+    {w:'ELEMENT',c:'A fundamental part of something'},
+    {w:'EXAMINE',c:'To look closely and investigate'},
+    {w:'EXECUTE',c:'To carry out a plan or command'},
+    {w:'EXPLORE',c:'To investigate an area or idea'},
+    {w:'EXTRACT',c:'To remove or obtain from a source'},
+    {w:'FEATURE',c:'A distinctive aspect or function'},
+    {w:'FINANCE',c:'The management of money'},
+    {w:'FORWARD',c:'To send on or progress ahead'},
+    {w:'GENERAL',c:'Applying to all cases broadly'},
+    {w:'HISTORY',c:'A record of past events'},
+    {w:'HOSTING',c:'Providing space for a website'},
+    {w:'IMPROVE',c:'To make something better'},
+    {w:'INCLUDE',c:'To make part of a group'},
+    {w:'INSTALL',c:'To set up software or equipment'},
+    {w:'INVOICE',c:'A bill for goods or services'},
+    {w:'KEYWORD',c:'A significant word used in search'},
+    {w:'MEASURE',c:'To determine the size or amount'},
+    {w:'MESSAGE',c:'A communication sent to someone'},
+    {w:'NETWORK',c:'A system of connected devices or people'},
+    {w:'OPERATE',c:'To function or control a system'},
+    {w:'ORGANIC',c:'Naturally grown without chemicals'},
+    {w:'OUTLINE',c:'A summary of main points'},
+    {w:'PACKAGE',c:'A bundle of items or software'},
+    {w:'PENDING',c:'Awaiting completion or decision'},
+    {w:'PERFORM',c:'To carry out a task or function'},
+    {w:'PREVIEW',c:'To see something before it is released'},
+    {w:'PROCESS',c:'A series of steps to achieve a result'},
+    {w:'PRODUCT',c:'Something manufactured or created'},
+    {w:'PROJECT',c:'A planned undertaking with a goal'},
+    {w:'PUBLISH',c:'To make content available publicly'},
+    {w:'PURPOSE',c:'The reason for which something exists'},
+    {w:'QUALITY',c:'The standard of excellence of something'},
+    {w:'REBUILD',c:'To construct again from scratch'},
+    {w:'RELEASE',c:'To make available or set free'},
+    {w:'REPLACE',c:'To put something new in place of old'},
+    {w:'REQUEST',c:'To ask formally for something'},
+    {w:'RESOLVE',c:'To find a solution to a problem'},
+    {w:'RESTART',c:'To begin again from the start'},
+    {w:'RESTORE',c:'To return to a previous state'},
+    {w:'REVENUE',c:'Income earned by a business'},
+    {w:'ROADMAP',c:'A plan showing steps to a goal'},
+    {w:'RUNTIME',c:'The period when a program is running'},
+    {w:'SECTION',c:'A distinct part of something'},
+    {w:'SERVICE',c:'Work done for others or a system'},
+    {w:'SESSION',c:'A period of time for an activity'},
+    {w:'SETTING',c:'A configuration or environment'},
+    {w:'SIMILAR',c:'Having qualities in common'},
+    {w:'SNIPPET',c:'A small piece of code or text'},
+    {w:'STARTUP',c:'A newly established company'},
+    {w:'STORAGE',c:'Space for keeping data or goods'},
+    {w:'SUBJECT',c:'The topic being discussed'},
+    {w:'SUCCESS',c:'Achieving a desired goal'},
+    {w:'SUPPORT',c:'To help or provide assistance'},
+    {w:'SUMMARY',c:'A brief statement of main points'},
+    {w:'TESTING',c:'Checking that something works correctly'},
+    {w:'TIMEOUT',c:'A period of inactivity causing failure'},
+    {w:'TRACKER',c:'A tool for monitoring progress'},
+    {w:'TRAFFIC',c:'The flow of visitors or data'},
+    {w:'TRIGGER',c:'Something that starts a process'},
+    {w:'UPGRADE',c:'To improve to a better version'},
+    {w:'VERSION',c:'A particular form of something'},
+    {w:'WEBSITE',c:'A set of pages on the internet'},
+    {w:'WELCOME',c:'To greet someone arriving'},
+    {w:'WORKING',c:'Operating correctly or in employment'},
+    {w:'WRAPPER',c:'A layer enclosing something else'},
+  ],
+};
+
+const MODES = {
+  easy:   { len:4, attempts:6, label:'Beginner',    pts:50  },
+  medium: { len:5, attempts:5, label:'Intermediate', pts:100 },
+  hard:   { len:6, attempts:4, label:'Advanced',     pts:180 },
+  expert: { len:7, attempts:3, label:'Expert',       pts:300 },
+};
+
+const STAGE_THRESHOLDS = [0, 300, 700, 1200, 2000, 3000, 4500, 6500, 9000, 12000, 99999];
+const STAGE_NAMES = ['','Beginner','Learner','Competent','Skilled','Proficient','Advanced','Expert','Master','Grandmaster','Legend'];
+const STAGE_EMOJIS= ['','🌱','📚','⚡','🎯','🔥','💎','👑','🏆','🌟','🔮'];
+
+// ── State ────────────────────────────────────────────────────────
+let mode, target, clue, current='', guesses=[], attLeft, score=0, streak=0, stage=1, usedWords=new Set(), wordPool=[];
+const keyState = {};
+
+// ── Keyboard layout ──────────────────────────────────────────────
+const ROWS = ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+
+function buildKeyboard() {
+  const kb = document.getElementById('keyboard');
+  kb.innerHTML = '';
+  ROWS.forEach((row, ri) => {
+    const div = document.createElement('div');
+    div.className = 'kb-row';
+    if (ri === 2) {
+      const enter = makeKey('↵', 'wide', () => submitGuess());
+      div.appendChild(enter);
+    }
+    [...row].forEach(ch => {
+      const k = makeKey(ch, '', () => typeLetter(ch));
+      k.id = 'k-' + ch;
+      div.appendChild(k);
+    });
+    if (ri === 2) {
+      const bk = makeKey('⌫', 'wide', () => deleteLetter());
+      div.appendChild(bk);
+    }
+    kb.appendChild(div);
+  });
+}
+
+function makeKey(label, cls, fn) {
+  const el = document.createElement('div');
+  el.className = 'key' + (cls ? ' '+cls : '');
+  el.textContent = label;
+  el.addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+  return el;
+}
+
+// ── Keyboard events ──────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (document.getElementById('mode-overlay').style.display !== 'none') return;
+  if (document.getElementById('result-overlay').style.display !== 'none') {
+    if (e.key === 'Enter') { nextWord(); return; }
+  }
+  if (e.key === 'Enter') submitGuess();
+  else if (e.key === 'Backspace') deleteLetter();
+  else if (/^[a-zA-Z]$/.test(e.key)) typeLetter(e.key.toUpperCase());
+});
+
+// ── Game logic ───────────────────────────────────────────────────
+function startGame(m) {
+  mode = m;
+  const cfg = MODES[m];
+  document.getElementById('mode-overlay').style.display = 'none';
+  wordPool = [...WORDS[cfg.len]].filter(w => !usedWords.has(w.w));
+  if (!wordPool.length) { usedWords.clear(); wordPool = [...WORDS[cfg.len]]; }
+  pickWord();
+  buildKeyboard();
+  updateHUD();
+}
+
+function pickWord() {
+  const cfg = MODES[mode];
+  attLeft = cfg.attempts;
+  guesses = [];
+  current = '';
+  Object.keys(keyState).forEach(k => delete keyState[k]);
+  const idx = Math.floor(Math.random() * wordPool.length);
+  const entry = wordPool.splice(idx, 1)[0];
+  target = entry.w; clue = entry.c;
+  usedWords.add(target);
+  renderWord();
+  renderHistory();
+  updateKeyboard();
+  updateHUD();
+  document.getElementById('clue-box').innerHTML = `<strong>Clue:</strong> ${clue}`;
+  document.getElementById('result-overlay').style.display = 'none';
+}
+
+function typeLetter(ch) {
+  if (current.length < target.length) {
+    current += ch;
+    renderWord();
+  }
+}
+
+function deleteLetter() {
+  if (current.length > 0) {
+    current = current.slice(0, -1);
+    renderWord();
+  }
+}
+
+function submitGuess() {
+  if (current.length !== target.length) {
+    shakeWord();
+    return;
+  }
+  // Check if word is valid (allow any uppercase letters for our game)
+  const guess = current;
+  const result = evaluateGuess(guess, target);
+  guesses.push({ guess, result });
+  attLeft--;
+
+  // Update key states
+  result.forEach((r, i) => {
+    const ch = guess[i];
+    const cur = keyState[ch];
+    if (r === 'correct') keyState[ch] = 'correct';
+    else if (r === 'partial' && cur !== 'correct') keyState[ch] = 'partial';
+    else if (!cur) keyState[ch] = 'wrong';
+  });
+
+  current = '';
+  renderHistory();
+  renderWord();
+  updateKeyboard();
+  updateHUD();
+
+  const won = result.every(r => r === 'correct');
+  if (won) {
+    setTimeout(() => showResult(true), 500);
+  } else if (attLeft === 0) {
+    setTimeout(() => showResult(false), 500);
+  }
+}
+
+function evaluateGuess(guess, target) {
+  const result = Array(target.length).fill('wrong');
+  const tArr = [...target];
+  const remaining = [];
+
+  // First pass: correct positions
+  for (let i = 0; i < guess.length; i++) {
+    if (guess[i] === tArr[i]) { result[i] = 'correct'; tArr[i] = null; }
+    else remaining.push({ ch: guess[i], i });
+  }
+  // Second pass: partial matches
+  remaining.forEach(({ ch, i }) => {
+    const ti = tArr.indexOf(ch);
+    if (ti !== -1) { result[i] = 'partial'; tArr[ti] = null; }
+  });
+  return result;
+}
+
+// ── Render ───────────────────────────────────────────────────────
+function renderWord() {
+  const area = document.getElementById('word-area');
+  area.innerHTML = '';
+  for (let i = 0; i < target.length; i++) {
+    const box = document.createElement('div');
+    box.className = 'letter-box' + (current[i] ? ' filled' : '');
+    box.textContent = current[i] || '';
+    area.appendChild(box);
+  }
+}
+
+function renderHistory() {
+  const hist = document.getElementById('history');
+  hist.innerHTML = '';
+  guesses.forEach(({ guess, result }) => {
+    const row = document.createElement('div');
+    row.className = 'guess-row';
+    for (let i = 0; i < guess.length; i++) {
+      const box = document.createElement('div');
+      box.className = 'gh ' + result[i];
+      box.textContent = guess[i];
+      row.appendChild(box);
+    }
+    hist.appendChild(row);
+  });
+  hist.scrollTop = hist.scrollHeight;
+}
+
+function updateKeyboard() {
+  Object.entries(keyState).forEach(([ch, state]) => {
+    const el = document.getElementById('k-'+ch);
+    if (el) el.className = 'key used-'+state;
+  });
+}
+
+function updateHUD() {
+  const cfg = MODES[mode] || MODES.easy;
+  const stageIdx = STAGE_THRESHOLDS.findIndex((t,i) => score >= t && score < STAGE_THRESHOLDS[i+1]);
+  stage = Math.max(1, stageIdx);
+  document.getElementById('h-stage').textContent = stage;
+  document.getElementById('h-score').textContent = score;
+  document.getElementById('h-streak').textContent = streak;
+  document.getElementById('h-attempts').textContent = attLeft;
+  document.getElementById('stage-bar').textContent = `Stage ${stage} — ${STAGE_NAMES[stage]} ${STAGE_EMOJIS[stage]}`;
+  const nextThresh = STAGE_THRESHOLDS[stage] || STAGE_THRESHOLDS[STAGE_THRESHOLDS.length-1];
+  const prevThresh = STAGE_THRESHOLDS[stage-1] || 0;
+  const pct = nextThresh > prevThresh ? Math.round((score - prevThresh) / (nextThresh - prevThresh) * 100) : 100;
+  document.getElementById('progress').style.width = pct + '%';
+}
+
+function shakeWord() {
+  const area = document.getElementById('word-area');
+  area.classList.remove('shake');
+  void area.offsetWidth;
+  area.classList.add('shake');
+  setTimeout(() => area.classList.remove('shake'), 400);
+}
+
+function showResult(won) {
+  const cfg = MODES[mode];
+  let pts = 0;
+  if (won) {
+    pts = Math.round(cfg.pts * (attLeft / cfg.attempts + 0.5) * (1 + streak * 0.1));
+    score += pts;
+    streak++;
+    confetti();
+  } else {
+    streak = 0;
+  }
+  updateHUD();
+
+  document.getElementById('ov-title').textContent = won
+    ? (streak >= 5 ? '🔥 On Fire!' : streak >= 3 ? '⚡ Brilliant!' : '🎉 Correct!')
+    : '😔 Better luck next time';
+  document.getElementById('ov-msg').textContent = won
+    ? `The word was "${target}". You earned +${pts} points!`
+    : `The word was "${target}". Keep practising!`;
+  document.getElementById('ov-score').textContent = score;
+  document.getElementById('ov-streak').textContent = streak;
+  document.getElementById('ov-attempts').textContent = won ? (cfg.attempts - attLeft) : cfg.attempts;
+  document.getElementById('ov-next-btn').textContent = wordPool.length ? 'Next Word →' : '🔄 Restart Pool';
+  document.getElementById('result-overlay').style.display = 'flex';
+}
+
+function nextWord() {
+  document.getElementById('result-overlay').style.display = 'none';
+  pickWord();
+}
+
+function showModeSelect() {
+  document.getElementById('result-overlay').style.display = 'none';
+  document.getElementById('mode-overlay').style.display = 'flex';
+}
+
+function confetti() {
+  const clrs = ['#7c6af7','#5dcaa5','#ef9f27','#e24b4a','#3b82f6','#d4537e'];
+  for (let i = 0; i < 60; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti';
+    el.style.cssText = `left:${Math.random()*100}vw;width:${5+Math.random()*9}px;height:${5+Math.random()*9}px;background:${clrs[Math.floor(Math.random()*clrs.length)]};animation-duration:${1.8+Math.random()*2}s;animation-delay:${Math.random()*0.5}s`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 4500);
+  }
+}
+</script>
+</body>
+</html>

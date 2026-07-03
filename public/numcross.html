@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>NumCross — Number Crossword</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0a0a14;--bg2:#12121f;--bg3:#1a1a2e;--bg4:#20203a;
+  --border:#252540;--accent:#7c6af7;--accent2:#5dcaa5;
+  --text:#e8e8f4;--text2:#9090b8;--text3:#5a5a7a;
+  --red:#e24b4a;--amber:#ef9f27;--green:#1d9e75;--blue:#3b82f6;
+  --cell:38px;
+}
+html,body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;height:100%;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100vh;max-width:600px;margin:0 auto;padding:8px;gap:6px}
+
+/* HUD */
+.hud{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.hc{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:5px 6px;text-align:center}
+.hc-v{font-size:15px;font-weight:800;color:var(--accent);line-height:1}
+.hc-l{font-size:8.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-top:2px}
+
+/* Stage bar */
+.stage-bar{background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:8px;padding:4px 12px;font-size:11px;font-weight:700;letter-spacing:.05em;text-align:center;color:#fff;flex-shrink:0}
+
+/* Progress */
+.prog-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:2px;transition:width .4s ease}
+
+/* Nonogram grid wrapper */
+.grid-outer{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:auto;padding:4px}
+.nonogram{display:inline-flex;flex-direction:column;gap:0;user-select:none}
+.nonogram-row{display:flex;gap:0}
+
+/* Clue cells */
+.clue{display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--text2);background:var(--bg3);border:1px solid var(--border)}
+.clue-row{height:var(--cell);min-width:var(--cell);padding:0 4px;gap:2px;flex-direction:column;font-size:9px}
+.clue-col{width:var(--cell);min-height:30px;flex-direction:column;padding:2px 0;font-size:9px;line-height:1.3;white-space:pre}
+.clue span{display:block;text-align:center}
+
+/* Corner */
+.corner{background:var(--bg3);border:1px solid var(--border)}
+
+/* Play cells */
+.cell{width:var(--cell);height:var(--cell);border:1px solid var(--border);background:var(--bg2);cursor:pointer;position:relative;transition:background .08s;touch-action:none}
+.cell:hover{background:var(--bg4)}
+.cell.filled{background:var(--accent)}
+.cell.marked{background:var(--bg2)}
+.cell.marked::after{content:'✕';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text3);pointer-events:none}
+.cell.correct{background:var(--green)!important;transition:background .2s}
+.cell.wrong{background:var(--red)!important;animation:shake .3s ease}
+.cell.hint{background:var(--amber)!important}
+
+/* Group borders for 5-cell blocks */
+.cell.border-r{border-right:2px solid var(--text3)}
+.cell.border-b{border-bottom:2px solid var(--text3)}
+
+/* Clue complete */
+.clue.done{color:var(--green);opacity:.7}
+
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.15)}100%{transform:scale(1)}}
+.pop{animation:pop .2s ease}
+
+/* Toolbar */
+.toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn{border:none;border-radius:8px;padding:7px 13px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .14s;display:flex;align-items:center;gap:5px}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-secondary{background:var(--bg3);color:var(--text2);border:1px solid var(--border)}
+.btn-icon{background:var(--bg3);color:var(--text2);border:1px solid var(--border);width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.btn:active{transform:scale(.94)}
+.mode-badge{font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);color:var(--text2)}
+.mode-badge.fill{background:rgba(124,106,247,.15);border-color:var(--accent);color:var(--accent)}
+.mode-badge.mark{background:rgba(226,75,74,.12);border-color:var(--red);color:var(--red)}
+
+/* Overlay */
+.overlay{position:fixed;inset:0;background:rgba(5,5,15,.92);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
+.ov-card{background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:24px 20px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:12px;max-height:90vh;overflow-y:auto}
+.ov-card h2{font-size:22px;font-weight:800;text-align:center}
+.ov-card p{color:var(--text2);font-size:13px;line-height:1.6;text-align:center}
+.btn-full{width:100%;justify-content:center}
+.diff-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.diff-btn{background:var(--bg3);border:1.5px solid var(--border);border-radius:12px;padding:14px 10px;cursor:pointer;text-align:center;transition:all .14s;font-family:inherit}
+.diff-btn:hover{border-color:var(--accent);background:rgba(124,106,247,.08)}
+.diff-btn .emoji{font-size:22px;margin-bottom:4px}
+.diff-btn h3{font-size:13px;font-weight:700;margin-bottom:3px}
+.diff-btn p{font-size:10px;color:var(--text3)}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--bg3);border-radius:10px;padding:10px 6px;text-align:center}
+.stat-v{font-size:20px;font-weight:800;color:var(--accent)}
+.stat-l{font-size:9.5px;color:var(--text3);margin-top:2px}
+
+/* Confetti */
+.confetti{position:fixed;top:-20px;pointer-events:none;animation:fall linear forwards;border-radius:3px;z-index:200}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:0}}
+
+/* Responsive cell size */
+@media(max-width:400px){:root{--cell:30px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hud">
+    <div class="hc"><div class="hc-v" id="h-stage">1</div><div class="hc-l">Stage</div></div>
+    <div class="hc"><div class="hc-v" id="h-score">0</div><div class="hc-l">Score</div></div>
+    <div class="hc"><div class="hc-v" id="h-streak">0🔥</div><div class="hc-l">Streak</div></div>
+    <div class="hc"><div class="hc-v" id="h-time">0:00</div><div class="hc-l">Time</div></div>
+    <div class="hc"><div class="hc-v" id="h-hints">3</div><div class="hc-l">Hints</div></div>
+  </div>
+  <div class="stage-bar" id="stage-bar">Stage 1 — Beginner</div>
+  <div class="prog-bar"><div class="prog-fill" id="prog" style="width:0%"></div></div>
+  <div class="toolbar">
+    <div id="mode-fill" class="mode-badge fill" onclick="setMode('fill')">✏ Fill</div>
+    <div id="mode-mark" class="mode-badge" onclick="setMode('mark')">✕ Mark</div>
+    <button class="btn-icon" onclick="useHint()" title="Hint (reveal one cell)">💡</button>
+    <button class="btn-icon" onclick="checkSolution()" title="Check">✓</button>
+    <button class="btn-icon" onclick="confirmReset()" title="Reset">↺</button>
+    <span style="flex:1"></span>
+    <button class="btn btn-secondary" onclick="showMenu()" style="font-size:11px;padding:6px 10px">≡ Menu</button>
+  </div>
+  <div class="grid-outer" id="grid-outer"></div>
+</div>
+
+<!-- Menu overlay -->
+<div class="overlay" id="menu-overlay">
+  <div class="ov-card">
+    <h2>🔢 NumCross</h2>
+    <p>Fill the grid so every <strong>row and column</strong> matches its clue numbers — the numbers tell you the lengths of consecutive filled blocks, in order.</p>
+    <div style="background:var(--bg3);border-radius:10px;padding:12px;font-size:12px;color:var(--text2);line-height:1.8">
+      <strong style="color:var(--accent)">Example:</strong> Clue <strong>3 1</strong> means a block of 3 filled, then a gap, then 1 filled.<br>
+      ✏ <strong>Fill mode</strong> — click/drag to fill or unfill cells<br>
+      ✕ <strong>Mark mode</strong> — mark cells you know are empty<br>
+      💡 <strong>Hint</strong> — reveals one correct cell (3 per puzzle)
+    </div>
+    <div class="diff-grid">
+      <div class="diff-btn" onclick="startGame(5)"><div class="emoji">🌱</div><h3>Easy</h3><p>5×5 grid<br>6 pts/cell</p></div>
+      <div class="diff-btn" onclick="startGame(8)"><div class="emoji">⚡</div><h3>Medium</h3><p>8×8 grid<br>10 pts/cell</p></div>
+      <div class="diff-btn" onclick="startGame(10)"><div class="emoji">🔥</div><h3>Hard</h3><p>10×10 grid<br>15 pts/cell</p></div>
+      <div class="diff-btn" onclick="startGame(15)"><div class="emoji">💀</div><h3>Expert</h3><p>15×15 grid<br>25 pts/cell</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- Win overlay -->
+<div class="overlay" id="win-overlay" style="display:none">
+  <div class="ov-card">
+    <h2 id="win-title">🎉 Solved!</h2>
+    <p id="win-msg"></p>
+    <div class="stat-row">
+      <div class="stat"><div class="stat-v" id="ws-time">—</div><div class="stat-l">Time</div></div>
+      <div class="stat"><div class="stat-v" id="ws-pts">—</div><div class="stat-l">Points</div></div>
+      <div class="stat"><div class="stat-v" id="ws-streak">—</div><div class="stat-l">Streak</div></div>
+    </div>
+    <button class="btn btn-primary btn-full" onclick="nextPuzzle()">Next Puzzle →</button>
+    <button class="btn btn-secondary btn-full" onclick="showMenu()">Change Difficulty</button>
+  </div>
+</div>
+
+<!-- Reset confirm -->
+<div class="overlay" id="reset-overlay" style="display:none">
+  <div class="ov-card">
+    <h2>Reset Puzzle?</h2>
+    <p>This will clear all your current progress.</p>
+    <button class="btn btn-primary btn-full" onclick="resetGrid();closeOverlay('reset-overlay')">Yes, Reset</button>
+    <button class="btn btn-secondary btn-full" onclick="closeOverlay('reset-overlay')">Cancel</button>
+  </div>
+</div>
+
+<script>
+// ── PUZZLE GENERATOR ──────────────────────────────────────────────
+function seededRand(seed) {
+  let s = seed;
+  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff; };
+}
+
+function genPuzzle(n, seed) {
+  const rng = seededRand(seed);
+  // Generate solution
+  const sol = Array.from({length:n}, () => Array.from({length:n}, () => rng() > 0.45 ? 1 : 0));
+  // Ensure at least 30% filled
+  let filled = sol.flat().reduce((a,b)=>a+b,0);
+  while (filled < n*n*0.3) {
+    const r=Math.floor(rng()*n), c=Math.floor(rng()*n);
+    if (!sol[r][c]) { sol[r][c]=1; filled++; }
+  }
+  const rowClues = sol.map(row => calcClue(row));
+  const colClues = Array.from({length:n}, (_,c) => calcClue(sol.map(r=>r[c])));
+  return { sol, rowClues, colClues, n };
+}
+
+function calcClue(line) {
+  const clues = [];
+  let cnt = 0;
+  for (const v of line) {
+    if (v) cnt++;
+    else if (cnt) { clues.push(cnt); cnt = 0; }
+  }
+  if (cnt) clues.push(cnt);
+  return clues.length ? clues : [0];
+}
+
+// ── PUZZLE LIBRARY — curated puzzles ─────────────────────────────
+// 5x5 solutions (each row is a string: 1=filled, 0=empty)
+const PUZZLES_5 = [
+  ['11111','10001','10101','10001','11111'],  // Frame+dot
+  ['01110','11011','10101','11011','01110'],  // Diamond cross
+  ['11100','00110','00111','11110','01100'],  // L shape
+  ['10101','01010','10101','01010','10101'],  // Checker
+  ['11111','11111','00000','11111','11111'],  // H bar
+  ['10001','01010','00100','01010','10001'],  // X
+  ['11110','10010','11110','10000','10000'],  // P
+  ['01100','01100','11111','01100','01111'],  // Plus arm
+  ['11011','11011','00000','11011','11011'],  // 4 blocks
+  ['01110','01010','11111','10001','01110'],  // Fancy O
+];
+
+const PUZZLES_8 = [
+  ['11111111','10000001','10111101','10100101','10100101','10111101','10000001','11111111'], // nested box
+  ['00011000','00111100','01111110','11000011','11000011','01111110','00111100','00011000'], // diamond
+  ['11100000','11100000','11100000','11111100','11111100','00011100','00011100','00011100'], // Z
+  ['10101010','01010101','10101010','01010101','11001100','00110011','11001100','00110011'],
+  ['01111110','10000001','10111101','10100101','10100101','10111101','10000001','01111110'],
+  ['11111111','10000000','10000000','10001111','10001001','10001111','10000000','11111111'],
+  ['00110011','01111110','11000011','10000001','10000001','11000011','01111110','00110011'],
+  ['11110000','11110000','11110000','11110000','00001111','00001111','00001111','00001111'],
+].map(rows => rows.map(r=>[...r].map(Number)));
+
+// Fix 5x5 to array format
+const PUZZLES_5_ARR = PUZZLES_5.map(rows=>rows.map(r=>[...r].map(Number)));
+
+// ── STATE ─────────────────────────────────────────────────────────
+let puzzle = null;
+let grid = [];      // user's current grid: 0=empty,1=filled,2=marked
+let N = 5;
+let mode = 'fill';  // 'fill' | 'mark'
+let score = 0, streak = 0, stage = 1, hintsLeft = 3;
+let solvedCount = 0;
+let timerSec = 0, timerInterval = null;
+let puzzleIndex = 0;
+let isDragging = false, dragValue = null;
+
+const STAGE_THRESHOLDS = [0,200,500,1000,2000,3500,5500,8000,11500,16000,99999];
+const STAGE_NAMES = ['','Beginner','Learner','Solver','Sharp','Skilled','Expert','Master','Elite','Champion','Legend'];
+const PTS_PER_CELL = {5:6, 8:10, 10:15, 15:25};
+
+// ── HELPERS ───────────────────────────────────────────────────────
+function fmtTime(s){ return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` }
+function clamp(v,mn,mx){ return Math.max(mn,Math.min(mx,v)) }
+
+function updateHUD() {
+  const si = STAGE_THRESHOLDS.findIndex((t,i)=>score>=t&&score<STAGE_THRESHOLDS[i+1]);
+  stage = Math.max(1,si);
+  document.getElementById('h-stage').textContent = stage;
+  document.getElementById('h-score').textContent = score;
+  document.getElementById('h-streak').textContent = streak+'🔥';
+  document.getElementById('h-hints').textContent = hintsLeft;
+  document.getElementById('stage-bar').textContent = `Stage ${stage} — ${STAGE_NAMES[stage]}`;
+  const pPrev = STAGE_THRESHOLDS[stage-1]||0, pNext = STAGE_THRESHOLDS[stage]||9999;
+  document.getElementById('prog').style.width = Math.min(100,Math.round((score-pPrev)/(pNext-pPrev)*100))+'%';
+}
+
+// ── GAME FLOW ─────────────────────────────────────────────────────
+function showMenu(){ document.getElementById('menu-overlay').style.display='flex'; stopTimer(); }
+function closeOverlay(id){ document.getElementById(id).style.display='none'; }
+
+function startGame(n) {
+  N = n; puzzleIndex = 0;
+  document.getElementById('menu-overlay').style.display='none';
+  loadPuzzle();
+}
+
+function loadPuzzle() {
+  hintsLeft = 3;
+  // Pick puzzle
+  if (N === 5) {
+    const idx = (puzzleIndex + Math.floor(score/50)) % PUZZLES_5_ARR.length;
+    puzzle = { sol: PUZZLES_5_ARR[idx], n:5 };
+  } else if (N === 8) {
+    const idx = puzzleIndex % PUZZLES_8.length;
+    puzzle = { sol: PUZZLES_8[idx], n:8 };
+  } else {
+    puzzle = genPuzzle(N, Date.now() + puzzleIndex * 9999 + score);
+  }
+  puzzle.rowClues = puzzle.sol.map(row=>calcClue(row));
+  puzzle.colClues = Array.from({length:N},(_,c)=>calcClue(puzzle.sol.map(r=>r[c])));
+
+  grid = Array.from({length:N},()=>Array(N).fill(0));
+  updateHUD();
+  buildGrid();
+  resetTimer();
+  startTimer();
+  document.getElementById('h-hints').textContent = hintsLeft;
+}
+
+function nextPuzzle() {
+  closeOverlay('win-overlay');
+  puzzleIndex++;
+  loadPuzzle();
+}
+
+// ── TIMER ─────────────────────────────────────────────────────────
+function startTimer(){ timerInterval=setInterval(()=>{ timerSec++; document.getElementById('h-time').textContent=fmtTime(timerSec); },1000); }
+function stopTimer(){ clearInterval(timerInterval); }
+function resetTimer(){ stopTimer(); timerSec=0; document.getElementById('h-time').textContent='0:00'; }
+
+// ── MODE ──────────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  document.getElementById('mode-fill').className = 'mode-badge'+(m==='fill'?' fill':'');
+  document.getElementById('mode-mark').className = 'mode-badge'+(m==='mark'?' mark':'');
+}
+
+// ── GRID BUILDER ──────────────────────────────────────────────────
+function buildGrid() {
+  const n = N;
+  const maxClueRows = Math.max(...puzzle.colClues.map(c=>c.length));
+  const maxClueCols = Math.max(...puzzle.rowClues.map(c=>c.length));
+  const cellSize = Math.min(38, Math.floor((window.innerHeight * 0.6) / (n + maxClueRows)));
+  document.documentElement.style.setProperty('--cell', cellSize+'px');
+
+  const outer = document.getElementById('grid-outer');
+  const nm = document.createElement('div'); nm.className='nonogram';
+
+  // Column clue rows
+  for (let ci=0; ci<maxClueRows; ci++) {
+    const row = document.createElement('div'); row.className='nonogram-row';
+    // Corner
+    const corner = document.createElement('div');
+    corner.className='corner'; corner.style.width=(maxClueCols*cellSize+maxClueCols)+'px'; corner.style.height=cellSize+'px';
+    row.appendChild(corner);
+    // Col clues
+    for (let c=0; c<n; c++) {
+      const clues = puzzle.colClues[c];
+      const startRow = maxClueRows - clues.length;
+      const el = document.createElement('div');
+      el.className = 'clue clue-col';
+      el.style.height = cellSize+'px';
+      el.style.width = cellSize+'px';
+      if (ci >= startRow) { el.innerHTML=`<span>${clues[ci-startRow]}</span>`; }
+      row.appendChild(el);
+    }
+    nm.appendChild(row);
+  }
+
+  // Data rows
+  for (let r=0; r<n; r++) {
+    const row = document.createElement('div'); row.className='nonogram-row';
+    // Row clue
+    const rc = puzzle.rowClues[r];
+    const rcEl = document.createElement('div');
+    rcEl.className='clue clue-row';
+    rcEl.style.height=cellSize+'px'; rcEl.style.width=(maxClueCols*cellSize+maxClueCols)+'px';
+    rcEl.id=`rc-${r}`;
+    rcEl.innerHTML=rc.map(v=>`<span>${v}</span>`).join('');
+    row.appendChild(rcEl);
+
+    // Cells
+    for (let c=0; c<n; c++) {
+      const cell = document.createElement('div');
+      cell.className='cell';
+      if (n>=10 && (c+1)%5===0 && c<n-1) cell.classList.add('border-r');
+      if (n>=10 && (r+1)%5===0 && r<n-1) cell.classList.add('border-b');
+      cell.style.width=cellSize+'px'; cell.style.height=cellSize+'px';
+      cell.id=`cell-${r}-${c}`;
+      cell.addEventListener('pointerdown', e=>{e.preventDefault();startDrag(r,c);});
+      cell.addEventListener('pointerenter', e=>{if(isDragging)doDrag(r,c);});
+      row.appendChild(cell);
+    }
+    nm.appendChild(row);
+  }
+
+  outer.innerHTML=''; outer.appendChild(nm);
+
+  // Global drag end
+  document.addEventListener('pointerup', ()=>{isDragging=false;dragValue=null;}, {once:false});
+}
+
+function cellEl(r,c){ return document.getElementById(`cell-${r}-${c}`); }
+function applyCellClass(r,c) {
+  const el = cellEl(r,c); if (!el) return;
+  el.classList.remove('filled','marked','hint','correct','wrong');
+  if (grid[r][c]===1) el.classList.add('filled');
+  if (grid[r][c]===2) el.classList.add('marked');
+}
+
+// ── DRAG ──────────────────────────────────────────────────────────
+function startDrag(r,c) {
+  isDragging = true;
+  const cur = grid[r][c];
+  if (mode==='fill') dragValue = (cur===1)?0:1;
+  else               dragValue = (cur===2)?0:2;
+  setCell(r,c,dragValue);
+}
+
+function doDrag(r,c) { if(isDragging&&dragValue!==null) setCell(r,c,dragValue); }
+
+function setCell(r,c,val) {
+  grid[r][c] = val;
+  applyCellClass(r,c);
+  updateClueHighlight(r,c);
+}
+
+// ── CLUE HIGHLIGHT ────────────────────────────────────────────────
+function updateClueHighlight(r,c) {
+  // Row
+  const rFilled = grid[r].map(v=>v===1?1:0);
+  const rClue = calcClue(rFilled);
+  const rTarget = puzzle.rowClues[r];
+  const rcEl = document.getElementById(`rc-${r}`);
+  if (rcEl) rcEl.classList.toggle('done', JSON.stringify(rClue)===JSON.stringify(rTarget));
+}
+
+// ── HINT ──────────────────────────────────────────────────────────
+function useHint() {
+  if (hintsLeft<=0) { flashHUD(); return; }
+  // Find a wrong empty cell
+  const empties = [];
+  for (let r=0;r<N;r++) for (let c=0;c<N;c++) {
+    if (puzzle.sol[r][c]===1 && grid[r][c]!==1) empties.push([r,c]);
+  }
+  if (!empties.length) return;
+  const [r,c] = empties[Math.floor(Math.random()*empties.length)];
+  grid[r][c]=1;
+  const el=cellEl(r,c);
+  el.classList.remove('filled','marked','wrong');
+  el.classList.add('hint');
+  setTimeout(()=>{el.classList.remove('hint');el.classList.add('filled');},800);
+  updateClueHighlight(r,c);
+  hintsLeft--;
+  document.getElementById('h-hints').textContent=hintsLeft;
+}
+
+// ── CHECK ─────────────────────────────────────────────────────────
+function checkSolution() {
+  let allCorrect = true;
+  for (let r=0;r<N;r++) for (let c=0;c<N;c++) {
+    const want = puzzle.sol[r][c];
+    const have = grid[r][c]===1?1:0;
+    const el = cellEl(r,c);
+    el.classList.remove('correct','wrong');
+    if (want !== have) {
+      el.classList.add('wrong');
+      setTimeout(()=>el.classList.remove('wrong'),600);
+      allCorrect=false;
+    }
+  }
+  if (allCorrect) winPuzzle();
+}
+
+function winPuzzle() {
+  stopTimer();
+  // Check real win (all filled match solution, no extras)
+  let correct=true;
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++) if((grid[r][c]===1?1:0)!==puzzle.sol[r][c]){correct=false;break;}
+  if(!correct){flashHUD();return;}
+
+  streak++;
+  const base = PTS_PER_CELL[N] || 10;
+  const filledCells = puzzle.sol.flat().reduce((a,b)=>a+b,0);
+  const timePenalty = Math.max(0, Math.floor(timerSec/30));
+  const pts = Math.max(10, filledCells*base + streak*15 - timePenalty*5);
+  score += pts;
+  updateHUD();
+  confetti();
+
+  // Flash all correct
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++) {
+    const el=cellEl(r,c);
+    if(puzzle.sol[r][c]===1){setTimeout(()=>{el.classList.add('correct');},Math.random()*300);}
+  }
+
+  setTimeout(()=>{
+    document.getElementById('win-title').textContent = streak>=5?'🏆 Legendary!':streak>=3?'🔥 On Fire!':'🎉 Solved!';
+    document.getElementById('win-msg').textContent = `Completed in ${fmtTime(timerSec)}. +${pts} points earned!`;
+    document.getElementById('ws-time').textContent = fmtTime(timerSec);
+    document.getElementById('ws-pts').textContent = '+'+pts;
+    document.getElementById('ws-streak').textContent = streak;
+    document.getElementById('win-overlay').style.display='flex';
+  }, 600);
+}
+
+// Auto-check after every cell change if all non-empty cells are correct
+function autoCheck() {
+  const totalFilled = puzzle.sol.flat().reduce((a,b)=>a+b,0);
+  const userFilled  = grid.flat().filter(v=>v===1).length;
+  if (userFilled===totalFilled) winPuzzle();
+}
+
+// Wrap setCell for autocheck
+const _origSetCell = setCell;
+function setCell(r,c,val) {
+  _origSetCell(r,c,val);
+  autoCheck();
+}
+
+// ── RESET ─────────────────────────────────────────────────────────
+function confirmReset(){ document.getElementById('reset-overlay').style.display='flex'; }
+function resetGrid() {
+  grid=Array.from({length:N},()=>Array(N).fill(0));
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++) applyCellClass(r,c);
+  document.querySelectorAll('.clue').forEach(el=>el.classList.remove('done'));
+  streak=0; updateHUD();
+  resetTimer(); startTimer();
+}
+
+// ── FLASH HUD ─────────────────────────────────────────────────────
+function flashHUD() {
+  const bar=document.getElementById('stage-bar');
+  bar.style.background='var(--red)';
+  setTimeout(()=>bar.style.background='',600);
+}
+
+// ── CONFETTI ──────────────────────────────────────────────────────
+function confetti() {
+  const clrs=['#7c6af7','#5dcaa5','#ef9f27','#e24b4a','#3b82f6','#d4537e'];
+  for(let i=0;i<50;i++){
+    const el=document.createElement('div'); el.className='confetti';
+    el.style.cssText=`left:${Math.random()*100}vw;width:${4+Math.random()*8}px;height:${4+Math.random()*8}px;background:${clrs[Math.floor(Math.random()*clrs.length)]};animation-duration:${1.5+Math.random()*2}s;animation-delay:${Math.random()*0.4}s`;
+    document.body.appendChild(el);
+    setTimeout(()=>el.remove(),4000);
+  }
+}
+
+// ── KEYBOARD ──────────────────────────────────────────────────────
+document.addEventListener('keydown',e=>{
+  if(e.key==='f'||e.key==='F') setMode('fill');
+  if(e.key==='m'||e.key==='M') setMode('mark');
+  if(e.key==='h'||e.key==='H') useHint();
+  if(e.key==='Enter') checkSolution();
+});
+
+// ── INIT ─────────────────────────────────────────────────────────
+document.getElementById('menu-overlay').style.display='flex';
+</script>
+</body>
+</html>
